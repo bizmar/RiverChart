@@ -10,6 +10,8 @@ well's level: a measured groundwater level, so the estimate is closer, above all
 (leave-one-year-out 2015-2025: 0.11 m typical error instead of 0.15 m; the three high-water peaks
 within 0.2 m instead of up to 0.5 m; docs/estimate-experiments.md). After Hrastje's last reading
 (it often arrives a day late), the river fit carries on with the last difference, fading out.
+On days when the Ljubljanica at Moste I sends no reading but the Sava and Hrastje do, a backup fit on
+those two fills in (0.13 m typical error, but up to 0.7 m high at the sharpest peaks).
 
 The model is refitted on every run, so it improves on its own if newer well data is imported.
 """
@@ -24,6 +26,8 @@ from datetime import date, timedelta
 FEATURES = [("L", 1), ("L", 3), ("L", 10), ("L", 30), ("L", 90), ("S", 3), ("S", 30)]
 # With the Hrastje well ("H", m a.s.l.) as well.
 WELL_FEATURES = [("H", 1), ("H", 3), ("H", 10), ("H", 30)] + FEATURES
+# The backup without the Ljubljanica, for days Moste I sends nothing.
+BACKUP_FEATURES = [("H", 1), ("H", 3), ("H", 10), ("H", 30), ("S", 1), ("S", 3), ("S", 10), ("S", 30)]
 # After Hrastje's last reading, its correction to the river fit fades with this time constant (days).
 FADE_DAYS = 7
 # Days of river data before the first well day, so the slowest average has settled.
@@ -126,8 +130,11 @@ def estimate(well: dict[str, float], ljubljanica: dict[str, float], sava: dict[s
     """Fit the model and estimate the well from the day after its last reading up to `today`.
 
     Each argument is {YYYY-MM-DD: value}: well levels in m a.s.l., river flows in m³/s.
-    Returns {"days": [(day, value)], "rmse": m, "fit_rmse": m, "fit": [first, last], "hrastje": {...} or None}.
-    "rmse" is the typical error of the newest day: the Hrastje fit's while its correction still counts.
+    Returns {"days": [(day, value)], "sources": {day: "h" | "r" | "s"}, "rmse": m, "fit_rmse": m,
+    "fit": [first, last], "hrastje": {...} or None, "backup": {...} or None}.
+    Sources: h = Hrastje and both rivers, r = the rivers (with Hrastje's last correction fading out),
+    s = the backup from Hrastje and the Sava, on a day without a Ljubljanica reading.
+    "rmse" is the typical error of the newest day's source.
     """
     if not well or not ljubljanica or not sava:
         return None
@@ -144,7 +151,7 @@ def estimate(well: dict[str, float], ljubljanica: dict[str, float], sava: dict[s
     river = {d: predict(coef, rows[d]) for d in measured if d > last_well}
 
     # The Hrastje fit, on days with a real Hrastje reading.
-    with_h, h_info = {}, None
+    with_h, h_info, backup, b_info = {}, None, {}, None
     if hrastje:
         rows_h = feature_rows({"L": ljubljanica, "S": sava, "H": hrastje}, span, WELL_FEATURES)
         train_h = [d for d in train if d in rows_h and d in hrastje]
@@ -152,24 +159,43 @@ def estimate(well: dict[str, float], ljubljanica: dict[str, float], sava: dict[s
             coef_h, test_rmse_h = held_out_fit(rows_h, well, train_h)
             with_h = {d: predict(coef_h, rows_h[d]) for d in river if d in rows_h and d in hrastje}
             h_info = {"rmse": round(test_rmse_h, 2), "fit": [train_h[0], train_h[-1]]}
+            rows_s = feature_rows({"S": sava, "H": hrastje}, span, BACKUP_FEATURES)
+            try:
+                coef_s, test_rmse_s = held_out_fit(rows_s, well, [d for d in train_h if d in rows_s])
+            except ValueError:  # the backup is optional; without it those days simply stay empty
+                coef_s = None
+            if coef_s:
+                backup = {d: predict(coef_s, rows_s[d]) for d in rows_s
+                          if d > last_well and d not in river and d in sava and d in hrastje}
+                b_info = {"rmse": round(test_rmse_s, 2), "days": len(backup)}
 
-    out, offset, since = [], 0.0, None
-    for d in sorted(river):
+    out, sources, offset, since = [], {}, 0.0, None
+    for d in sorted(set(river) | set(backup)):
         if d in with_h:
             offset, since = with_h[d] - river[d], d
-            v = with_h[d]
-        else:
+            v, sources[d] = with_h[d], "h"
+        elif d in river:
             fade = math.exp(-(date.fromisoformat(d) - date.fromisoformat(since)).days / FADE_DAYS) if since else 0.0
-            v = river[d] + offset * fade
+            v, sources[d] = river[d] + offset * fade, "r"
+        else:
+            v, sources[d] = backup[d], "s"
         out.append((d, round(v, 2)))
-    newest_uses_h = bool(out and since and (date.fromisoformat(out[-1][0]) - date.fromisoformat(since)).days <= FADE_DAYS)
+    newest = out[-1][0] if out else None
+    if newest and sources[newest] == "s":
+        newest_rmse = b_info["rmse"]
+    elif newest and since and (date.fromisoformat(newest) - date.fromisoformat(since)).days <= FADE_DAYS:
+        newest_rmse = h_info["rmse"]
+    else:
+        newest_rmse = round(test_rmse, 2)
     if h_info:
         h_info.update({"days": len(with_h), "last": since})
     return {
         "days": out,
-        "rmse": h_info["rmse"] if newest_uses_h else round(test_rmse, 2),
+        "sources": sources,
+        "rmse": newest_rmse,
         "rmse_rivers": round(test_rmse, 2),
         "fit_rmse": round(rmse(coef, [rows[d] for d in train], [well[d] for d in train]), 2),
         "fit": [train[0], train[-1]],
         "hrastje": h_info,
+        "backup": b_info,
     }

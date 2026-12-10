@@ -197,8 +197,16 @@ function seriesFor(id) {
 }
 
 // What the newest Zalog estimate rests on: the Hrastje well counts while its last reading is at most a week old.
+// On a day without a Ljubljanica reading it is the backup from Hrastje and the Sava.
 const estimateSource = (e) =>
-  e.hrastje?.last && dayBounds(e.last.date)[0] - dayBounds(e.hrastje.last)[0] <= 7 * 24 * HOUR ? "Hrastje and the rivers" : "the rivers";
+  e.last.src === "s" ? "Hrastje and the Sava, no Ljubljanica reading"
+    : e.hrastje?.last && dayBounds(e.last.date)[0] - dayBounds(e.hrastje.last)[0] <= 7 * 24 * HOUR ? "Hrastje and the rivers" : "the rivers";
+// One estimated day in the tooltip: what it rests on, and that source's typical error.
+function estimateLabel(src) {
+  const e = state.zalog.estimate;
+  const [what, err] = { h: ["", e.hrastje?.rmse], r: [" from the rivers", e.rmse_rivers], s: [" without the Ljubljanica", e.backup?.rmse] }[src] ?? ["", null];
+  return ` estimated${what} (±${fmtVal(err ?? e.rmse, "zalog")})`;
+}
 
 // The Zalog estimate as chart points. It starts at the last measured day, so the dashed line joins the solid one,
 // and breaks wherever the river data it is made from has a gap (as the measured lines do).
@@ -210,7 +218,7 @@ function estimatePoints() {
   for (const d of [...(last ? [last] : []), ...c.estimate]) {
     const prev = pts[pts.length - 1];
     if (prev && d.t - prev[0] > 4 * DAY) pts.push([prev[0] + 1, null]);
-    pts.push([d.t, d.level, 1]);
+    pts.push([d.t, d.level, 1, d.src]);
   }
   return pts;
 }
@@ -450,7 +458,7 @@ function chartOption() {
           return `<div style="display:flex;align-items:center;gap:8px;margin-top:4px">` +
             `<span style="display:inline-block;width:14px;${key};border-radius:1px"></span>` +
             `<b style="font-size:16px">${est ? "≈ " : ""}${fmtVal(p.value[1], id)} ${METRICS[id].unit}</b>` +
-            `<span style="color:${ink2}">${METRICS[id].short}${est ? ` estimated (±${fmtVal(state.zalog.estimate.rmse, id)})` : ""}${id === "rain" && p.value[3] ? " forecast" : ""}</span></div>` +
+            `<span style="color:${ink2}">${METRICS[id].short}${est ? estimateLabel(p.value[3]) : ""}${id === "rain" && p.value[3] ? " forecast" : ""}</span></div>` +
             (nr ? `<div style="margin:0 0 0 22px;font-size:12px;color:${ink2}">normal for the date: ${fmtVal(nr[0], id)}–${fmtVal(nr[1], id)}</div>` : "");
         }).join("");
       },
@@ -1634,6 +1642,17 @@ function renderEvents(events) {
     val("Sava", ev.sava_flow, "m³/s");
     val("Zalog", ev.zalog, "m", 2);
     card.append(vals);
+    // The card fills with "water" to how high it got: Zalog against the reference level, or (before the Zalog
+    // record, 2015) the Ljubljanica. The reference sits two thirds of the way up.
+    const ref = state.zalog?.reference?.value;
+    const fill = ev.zalog && ref != null ? (ev.zalog.value - (ref - 1.2)) / 1.8 : ev.ljubljanica ? (ev.ljubljanica.value - 200) / 100 : null;
+    if (fill != null) {
+      card.style.setProperty("--fill", `${Math.round(100 * Math.min(0.94, Math.max(0.06, fill)))}%`);
+      const gap = ev.zalog && ref != null ? ev.zalog.value - ref : null;
+      card.title = gap != null
+        ? `Zalog peaked ${fmtVal(Math.abs(gap), "zalog")} m ${gap >= 0 ? "above" : "below"} the reference level`
+        : `The Ljubljanica peaked at ${nf(0).format(ev.ljubljanica.value)} cm (before the Zalog record)`;
+    }
     card.onclick = async () => {
       state.station = DEFAULT_STATION_ID ?? state.station;
       state.sel = everything();

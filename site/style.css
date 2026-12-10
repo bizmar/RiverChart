@@ -396,7 +396,16 @@ h2 { font-size: 1.125rem; }
 }
 button.station-card { cursor: pointer; }
 button.station-card:hover { background: var(--wash); }
-.station-card.tracked { border-left: 3px solid var(--series); }
+/* Stations without a recorded history: a faded, dashed card (the solid ones can be charted). */
+div.station-card { background: none; border-style: dashed; }
+div.station-card .name, div.station-card .vals, div.station-card .vals b { color: var(--muted); }
+/* Past high water: each card fills with water to how high it got (--fill, set in app.js). */
+.event-card { position: relative; overflow: hidden; isolation: isolate; }
+.event-card::before {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; z-index: -1; pointer-events: none;
+  height: var(--fill, 0%);
+  background: linear-gradient(to top, color-mix(in srgb, var(--c-level) 24%, transparent), color-mix(in srgb, var(--c-level) 9%, transparent));
+}
 .station-card .name { font-weight: 600; }
 .station-card .meta { color: var(--muted); font-size: 0.8125rem; }
 .station-card .vals { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; font-size: 0.875rem; color: var(--ink-2); }
@@ -508,7 +517,8 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px soli
     padding: 6px 4px; background: none;
     border: 0; border-bottom: 1px solid var(--grid); border-radius: 0;
   }
-  .station-card.tracked { border-left: 0; box-shadow: inset 3px 0 0 var(--series); padding-left: 10px; }
+  div.station-card { border-style: solid; }
+  .event-card { padding-left: 10px; }
   .station-card .name { font-size: 0.875rem; }
   .station-card .meta { grid-column: 1; font-size: 0.6875rem; }
   .station-card .meta .extra, .station-card .cls { display: none; }

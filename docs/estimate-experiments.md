@@ -33,4 +33,8 @@ ARSO's groundwater archive came back, with Hrastje (G85040) daily from 1973 to 2
 The estimate now uses the bold row on days with a Hrastje reading. The peaks are no longer missed by up to
 0.5 m: all three come out within 0.2 m, slightly high. The 90-day term adds little for one more input.
 
+Backup for days without a Ljubljanica reading (Moste I sometimes sends empty values): Hrastje 1, 3, 10, 30-day +
+Sava 1, 3, 10, 30-day scored 0.128 m on all days and 0.446 m on high days (peaks +0.08, +0.73, +0.49 m). Better
+than nothing, and it errs high, so it is used only on those days (December 2026).
+
 Still open: **newer P-1gl data from VOKA SNAGA** (the email to them) would extend the fit past June 2026.

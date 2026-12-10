@@ -74,7 +74,7 @@ class HrastjeTests(unittest.TestCase):
         span = days(8 * 365)
         self.span = span
         self.lj = {d: 50 + 40 * math.sin(i / 58) for i, d in enumerate(span)}
-        self.sava = {d: 200 + 150 * math.cos(i / 41) for i, d in enumerate(span)}
+        self.sava = {d: 200 + 150 * math.cos(i / 41) + 60 * math.sin(i / 9.3) + (i * 37) % 23 for i, d in enumerate(span)}
         # Groundwater with its own slow swing the rivers do not explain; Zalog follows it 10 m lower.
         self.h = {d: 274 + 0.5 * math.sin(i / 300) + 0.002 * self.lj[d] for i, d in enumerate(span)}
         self.well = {d: self.h[d] - 10 for d in span[200:-60]}
@@ -97,6 +97,22 @@ class HrastjeTests(unittest.TestCase):
         self.assertEqual(r["hrastje"]["last"], self.span[-31])
         self.assertGreater(gap(self.span[-30]), gap(self.span[-1]) * 10)  # no jump, then back to the rivers
         self.assertEqual(r["rmse"], r["rmse_rivers"])  # the newest day no longer leans on Hrastje
+
+    def test_backup_fills_days_without_the_ljubljanica(self):
+        lj = {d: v for d, v in self.lj.items() if not self.span[-20] <= d < self.span[-10]}
+        r = estimate.estimate(self.well, lj, self.sava, today=self.span[-1], hrastje=self.h)
+        est, src = dict(r["days"]), r["sources"]
+        self.assertEqual([d for d in self.span[-20:-10] if src.get(d) == "s"], self.span[-20:-10])
+        self.assertEqual(src[self.span[-1]], "h")
+        truth = self.h[self.span[-15]] - 10
+        self.assertLess(abs(est[self.span[-15]] - truth), 0.05)
+        self.assertEqual(r["backup"]["days"], 10)
+
+    def test_no_backup_without_the_sava(self):
+        lj = {d: v for d, v in self.lj.items() if d < self.span[-20]}
+        sava = {d: v for d, v in self.sava.items() if d < self.span[-20]}
+        r = estimate.estimate(self.well, lj, sava, today=self.span[-1], hrastje=self.h)
+        self.assertEqual(r["days"][-1][0], self.span[-21])
 
     def test_short_hrastje_record_is_ignored(self):
         h = {d: v for d, v in self.h.items() if d >= self.span[-400]}

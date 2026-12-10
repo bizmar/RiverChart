@@ -394,7 +394,8 @@ def zalog_estimate(root: Path, store: StationStore, well: dict[str, float], log)
     if not result or not result["days"]:
         path.unlink(missing_ok=True)
         return None
-    write_table(path, ["date", "level"], {d: {"date": d, "level": f"{v:.2f}"} for d, v in result["days"]})
+    src = result["sources"]
+    write_table(path, ["date", "level", "src"], {d: {"date": d, "level": f"{v:.2f}", "src": src[d]} for d, v in result["days"]})
     last = result["days"][-1]
     h = result["hrastje"]
     log(f"    estimate: {len(result['days'])} days, now {last[1]:.2f} m (error about ±{result['rmse']:.2f} m)"
@@ -402,9 +403,10 @@ def zalog_estimate(root: Path, store: StationStore, well: dict[str, float], log)
     return {
         "from": [ESTIMATE_FROM["L"], ESTIMATE_FROM["S"]] + ([GROUNDWATER["id"]] if h and h["days"] else []),
         "hrastje": h,
+        "backup": result["backup"],
         "rmse_rivers": result["rmse_rivers"],
         "first": result["days"][0][0],
-        "last": {"date": last[0], "value": last[1]},
+        "last": {"date": last[0], "value": last[1], "src": src[last[0]]},
         "rmse": result["rmse"],
         "fit": result["fit"],
     }
