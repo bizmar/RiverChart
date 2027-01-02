@@ -1,0 +1,18 @@
+{
+ "active": {
+  "high": true,
+  "rise": true,
+  "gw_rise": false,
+  "flood": false,
+  "stale": false,
+  "zalog_near": false,
+  "rain": true
+ },
+ "level": "heads-up",
+ "checked": "2027-01-02T16:05Z",
+ "ids": {
+  "widget": "WG12VJBP",
+  "screen": "SWO5U6YJ"
+ },
+ "archive_year": 2024
+}
